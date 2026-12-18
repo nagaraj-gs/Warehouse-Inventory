@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { DEMO_EMAIL, DEMO_PASSWORD } from '../data/demoData';
 import { LogIn } from 'lucide-react';
 
 export function LoginForm() {
@@ -10,7 +11,22 @@ export function LoginForm() {
   const [role, setRole] = useState<'admin' | 'manager' | 'staff'>('staff');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { signIn, signUp } = useAuth();
+  const { signIn, signInDemo, signUp } = useAuth();
+
+  const handleDemoSignIn = async () => {
+    setError('');
+    setLoading(true);
+    setEmail(DEMO_EMAIL);
+    setPassword(DEMO_PASSWORD);
+
+    try {
+      await signInDemo();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Demo sign-in failed');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -125,6 +141,21 @@ export function LoginForm() {
             {isSignUp ? 'Already have an account? Sign in' : "Don't have an account? Sign up"}
           </button>
         </form>
+
+        <div className="mt-5 pt-5 border-t border-slate-200">
+          <button
+            type="button"
+            onClick={handleDemoSignIn}
+            disabled={loading}
+            className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium py-3 px-4 rounded-lg transition disabled:opacity-50"
+          >
+            Sign In with Demo Account
+          </button>
+          <div className="mt-3 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">
+            <p><span className="font-medium text-slate-800">Email:</span> {DEMO_EMAIL}</p>
+            <p><span className="font-medium text-slate-800">Password:</span> {DEMO_PASSWORD}</p>
+          </div>
+        </div>
       </div>
     </div>
   );

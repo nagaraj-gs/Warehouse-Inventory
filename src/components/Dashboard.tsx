@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react';
-import { useAuth } from '../contexts/AuthContext';
+import { useState } from 'react';
 import { Navigation } from './Navigation';
 import { Home } from './pages/Home';
 import { Inventory } from './pages/Inventory';
@@ -12,7 +11,6 @@ type Page = 'home' | 'inventory' | 'analytics' | 'notifications' | 'settings' | 
 
 export function Dashboard() {
   const [currentPage, setCurrentPage] = useState<Page>('home');
-  const { user } = useAuth();
 
   const renderPage = () => {
     switch (currentPage) {

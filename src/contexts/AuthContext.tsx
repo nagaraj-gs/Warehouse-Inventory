@@ -2,14 +2,23 @@ import { createContext, useContext, useEffect, useState, ReactNode } from 'react
 import { User as SupabaseUser } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { User } from '../types/inventory';
+import { DEMO_EMAIL, DEMO_PASSWORD, DEMO_USER_ID } from '../data/demoData';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
+  signInDemo: () => Promise<void>;
   signUp: (email: string, password: string, fullName: string, role: 'admin' | 'manager' | 'staff') => Promise<void>;
   signOut: () => Promise<void>;
 }
+
+const demoUser: User = {
+  id: DEMO_USER_ID,
+  email: DEMO_EMAIL,
+  full_name: 'Demo Administrator',
+  role: 'admin',
+};
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -61,8 +70,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signIn = async (email: string, password: string) => {
+    if (email.trim().toLowerCase() === DEMO_EMAIL && password === DEMO_PASSWORD) {
+      setUser(demoUser);
+      return;
+    }
+
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
+  };
+
+  const signInDemo = async () => {
+    setUser(demoUser);
   };
 
   const signUp = async (email: string, password: string, fullName: string, role: 'admin' | 'manager' | 'staff') => {
@@ -83,13 +101,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
-    const { error } = await supabase.auth.signOut();
-    if (error) throw error;
+    if (user?.id !== demoUser.id) {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+    }
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ user, loading, signIn, signInDemo, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );

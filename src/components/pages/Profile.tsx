@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { User, Mail, Briefcase, Save } from 'lucide-react';
+import { isDemoAccount } from '../../data/demoData';
 
 export function Profile() {
   const { user } = useAuth();
@@ -13,6 +14,12 @@ export function Profile() {
     setSaving(true);
     setMessage('');
     try {
+      if (isDemoAccount(user?.id)) {
+        setMessage('Profile updated successfully!');
+        setSaving(false);
+        return;
+      }
+
       const { error } = await supabase
         .from('users')
         .update({ full_name: fullName, updated_at: new Date().toISOString() })

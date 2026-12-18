@@ -2,8 +2,11 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { DashboardMetrics } from '../../types/inventory';
 import { TrendingUp, TrendingDown, Package, DollarSign, AlertTriangle, RefreshCw } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import { getDemoInventory, isDemoAccount } from '../../data/demoData';
 
 export function Home() {
+  const { user } = useAuth();
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -14,6 +17,35 @@ export function Home() {
   const fetchMetrics = async () => {
     setLoading(true);
     try {
+      if (isDemoAccount(user?.id)) {
+        const demoData = getDemoInventory();
+        const today = new Date();
+        const todayString = today.toISOString().split('T')[0];
+        const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        const currentData = demoData.filter(item => item.date >= weekAgo && item.date <= todayString);
+        const previousData = demoData.filter(item => item.date >= twoWeeksAgo && item.date < weekAgo);
+        const sum = (data: typeof demoData, key: 'revenue' | 'units_sold' | 'inventory_level' | 'inventory_turnover') =>
+          data.reduce((total, item) => total + Number(item[key]), 0);
+
+        const currentRevenue = sum(currentData, 'revenue');
+        const previousRevenue = sum(previousData, 'revenue');
+        const currentUnits = sum(currentData, 'units_sold');
+        const previousUnits = sum(previousData, 'units_sold');
+
+        setMetrics({
+          total_revenue: currentRevenue,
+          total_units_sold: currentUnits,
+          avg_inventory_level: currentData.length ? sum(currentData, 'inventory_level') / currentData.length : 0,
+          inventory_turnover_rate: currentData.length ? sum(currentData, 'inventory_turnover') / currentData.length : 0,
+          reorder_alerts_count: currentData.filter(item => item.reorder_alert).length,
+          revenue_change: previousRevenue ? ((currentRevenue - previousRevenue) / previousRevenue) * 100 : 0,
+          units_sold_change: previousUnits ? ((currentUnits - previousUnits) / previousUnits) * 100 : 0,
+        });
+        setLoading(false);
+        return;
+      }
+
       const today = new Date().toISOString().split('T')[0];
       const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 

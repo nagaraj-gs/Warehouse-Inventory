@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { RefreshCw, Bell, AlertTriangle, TrendingUp, Info, CheckCircle } from 'lucide-react';
+import { getDemoNotifications, isDemoAccount } from '../../data/demoData';
 
 interface Notification {
   id: string;
@@ -26,6 +27,12 @@ export function Notifications() {
   const fetchNotifications = async () => {
     setLoading(true);
     try {
+      if (isDemoAccount(user?.id)) {
+        setNotifications(getDemoNotifications());
+        setLoading(false);
+        return;
+      }
+
       const { data, error } = await supabase
         .from('notifications')
         .select('*')
@@ -43,6 +50,11 @@ export function Notifications() {
   };
 
   const markAsRead = async (id: string) => {
+    if (isDemoAccount(user?.id)) {
+      setNotifications(notifications.map(n => n.id === id ? { ...n, read: true } : n));
+      return;
+    }
+
     try {
       const { error } = await supabase
         .from('notifications')
@@ -57,6 +69,11 @@ export function Notifications() {
   };
 
   const markAllAsRead = async () => {
+    if (isDemoAccount(user?.id)) {
+      setNotifications(notifications.map(n => ({ ...n, read: true })));
+      return;
+    }
+
     try {
       const { error } = await supabase
         .from('notifications')

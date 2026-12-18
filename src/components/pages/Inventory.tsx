@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { InventoryItem } from '../../types/inventory';
-import { RefreshCw, Search, Filter, AlertCircle, TrendingUp, TrendingDown } from 'lucide-react';
+import { RefreshCw, Search, AlertCircle } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import { getDemoInventory, isDemoAccount } from '../../data/demoData';
 
 export function Inventory() {
+  const { user } = useAuth();
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -20,7 +23,13 @@ export function Inventory() {
   const fetchInventory = async () => {
     setLoading(true);
     try {
-      let query = supabase
+      if (isDemoAccount(user?.id)) {
+        setItems(getDemoInventory().slice(0, 100));
+        setLoading(false);
+        return;
+      }
+
+      const query = supabase
         .from('inventory_data')
         .select('*')
         .order('date', { ascending: false })
@@ -39,6 +48,13 @@ export function Inventory() {
 
   const fetchFilters = async () => {
     try {
+      if (isDemoAccount(user?.id)) {
+        const demoData = getDemoInventory();
+        setCategories([...new Set(demoData.map(item => item.category))]);
+        setRegions([...new Set(demoData.map(item => item.region))]);
+        return;
+      }
+
       const { data } = await supabase
         .from('inventory_data')
         .select('category, region');

@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { RefreshCw, TrendingUp } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import { getDemoInventory, isDemoAccount } from '../../data/demoData';
 
 interface TimeSeriesData {
   date: string;
@@ -10,7 +12,68 @@ interface TimeSeriesData {
   inventory_level: number;
 }
 
+interface TrendBarChartProps {
+  data: TimeSeriesData[];
+  valueKey: 'revenue' | 'inventory_level';
+  colorClass: string;
+  formatValue: (value: number) => string;
+}
+
+function TrendBarChart({ data, valueKey, colorClass, formatValue }: TrendBarChartProps) {
+  const maxValue = Math.max(
+    1,
+    ...data.map(item => Number(item[valueKey]) || 0),
+  );
+
+  return (
+    <div className="relative h-48">
+      <div className="absolute inset-x-0 top-0 h-40 border-b border-slate-200">
+        {[25, 50, 75].map(position => (
+          <div
+            key={position}
+            className="absolute inset-x-0 border-t border-dashed border-slate-100"
+            style={{ top: `${position}%` }}
+          />
+        ))}
+      </div>
+      {data.length > 0 ? (
+        <div className="absolute inset-x-0 bottom-0 h-48 flex items-end gap-1 sm:gap-2">
+          {data.map(item => {
+            const value = Number(item[valueKey]) || 0;
+            const height = Math.max(4, (value / maxValue) * 100);
+            const date = new Date(`${item.date}T12:00:00`).toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+            });
+
+            return (
+              <div
+                key={item.date}
+                className="group flex h-48 min-w-0 flex-1 flex-col items-center justify-end"
+                title={`${date}: ${formatValue(value)}`}
+              >
+                <div
+                  className={`w-full max-w-10 rounded-t ${colorClass} transition-all duration-300 hover:brightness-110`}
+                  style={{ height: `${height * 1.52}px` }}
+                />
+                <span className="mt-2 h-4 whitespace-nowrap text-[10px] text-slate-500">
+                  {data.length <= 14 || data.indexOf(item) % 2 === 0 ? date : ''}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="flex h-full items-center justify-center">
+          <p className="text-slate-600">No data available</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Analytics() {
+  const { user } = useAuth();
   const [data, setData] = useState<TimeSeriesData[]>([]);
   const [loading, setLoading] = useState(true);
   const [timeRange, setTimeRange] = useState('7');
@@ -24,6 +87,23 @@ export function Analytics() {
     try {
       const daysAgo = parseInt(timeRange);
       const startDate = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+      if (isDemoAccount(user?.id)) {
+        const rawData = getDemoInventory().filter(item => item.date >= startDate);
+        const aggregated = rawData.reduce((acc: { [key: string]: TimeSeriesData }, item) => {
+          if (!acc[item.date]) {
+            acc[item.date] = { date: item.date, units_sold: 0, predicted_units_sold: 0, revenue: 0, inventory_level: 0 };
+          }
+          acc[item.date].units_sold += Number(item.units_sold);
+          acc[item.date].predicted_units_sold += Number(item.predicted_units_sold);
+          acc[item.date].revenue += Number(item.revenue);
+          acc[item.date].inventory_level += Number(item.inventory_level);
+          return acc;
+        }, {});
+        setData(Object.values(aggregated).sort((a, b) => a.date.localeCompare(b.date)));
+        setLoading(false);
+        return;
+      }
 
       const { data: rawData, error } = await supabase
         .from('inventory_data')
@@ -51,7 +131,7 @@ export function Analytics() {
         return acc;
       }, {});
 
-      setData(Object.values(aggregated || {}));
+      setData(Object.values(aggregated || {}).sort((a, b) => a.date.localeCompare(b.date)));
     } catch (error) {
       console.error('Error fetching analytics:', error);
     } finally {
@@ -67,9 +147,7 @@ export function Analytics() {
     );
   }
 
-  const maxValue = Math.max(...data.map(d => Math.max(d.units_sold, d.predicted_units_sold)));
-  const maxRevenue = Math.max(...data.map(d => d.revenue));
-  const maxInventory = Math.max(...data.map(d => d.inventory_level));
+  const maxValue = Math.max(1, ...data.map(d => Math.max(d.units_sold, d.predicted_units_sold)));
 
   return (
     <div className="space-y-6">
@@ -156,68 +234,22 @@ export function Analytics() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
           <h2 className="text-xl font-bold text-slate-900 mb-6">Revenue Trend</h2>
-          <div className="relative h-48">
-            {data.length > 0 ? (
-              <div className="flex items-end justify-between h-full gap-2">
-                {data.map((item, index) => {
-                  const height = (item.revenue / maxRevenue) * 100;
-                  const date = new Date(item.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-
-                  return (
-                    <div key={index} className="flex-1 flex flex-col items-center group">
-                      <div
-                        className="w-full bg-green-500 rounded-t hover:bg-green-600 transition-all cursor-pointer relative"
-                        style={{ height: `${height}%` }}
-                        title={`Revenue: $${item.revenue.toFixed(2)}`}
-                      >
-                        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                          <span className="text-xs text-white font-semibold">${item.revenue.toFixed(0)}</span>
-                        </div>
-                      </div>
-                      <span className="text-xs text-slate-600 mt-2">{date}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="flex items-center justify-center h-full">
-                <p className="text-slate-600">No data available</p>
-              </div>
-            )}
-          </div>
+          <TrendBarChart
+            data={data}
+            valueKey="revenue"
+            colorClass="bg-green-500"
+            formatValue={value => `$${value.toLocaleString(undefined, { maximumFractionDigits: 0 })}`}
+          />
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
           <h2 className="text-xl font-bold text-slate-900 mb-6">Inventory Level Trend</h2>
-          <div className="relative h-48">
-            {data.length > 0 ? (
-              <div className="flex items-end justify-between h-full gap-2">
-                {data.map((item, index) => {
-                  const height = (item.inventory_level / maxInventory) * 100;
-                  const date = new Date(item.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-
-                  return (
-                    <div key={index} className="flex-1 flex flex-col items-center group">
-                      <div
-                        className="w-full bg-purple-500 rounded-t hover:bg-purple-600 transition-all cursor-pointer relative"
-                        style={{ height: `${height}%` }}
-                        title={`Inventory: ${item.inventory_level.toFixed(0)}`}
-                      >
-                        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                          <span className="text-xs text-white font-semibold">{item.inventory_level.toFixed(0)}</span>
-                        </div>
-                      </div>
-                      <span className="text-xs text-slate-600 mt-2">{date}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="flex items-center justify-center h-full">
-                <p className="text-slate-600">No data available</p>
-              </div>
-            )}
-          </div>
+          <TrendBarChart
+            data={data}
+            valueKey="inventory_level"
+            colorClass="bg-purple-500"
+            formatValue={value => `${Math.round(value).toLocaleString()} units`}
+          />
         </div>
       </div>
 
